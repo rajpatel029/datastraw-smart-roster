@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Roster · Datastraw</title>
+    <link rel="stylesheet" th:href="@{/styles.css}">
+</head>
+<body>
+<header class="top"><div class="shell">
+    <a class="wordmark" th:href="@{/}">Datastraw <span>Operations</span></a>
+    <nav aria-label="Main"><a aria-current="page" th:href="@{/(month=${month})}">Roster</a>
+        <a th:href="@{/settings(month=${month})}">Settings</a></nav>
+</div></header>
+<main class="shell">
+    <div class="page-heading">
+        <div><h1>Monthly roster</h1><p>Review client coverage and employee schedules.</p></div>
+        <form class="inline" method="post" th:action="@{/generate}">
+            <label>Month <input type="month" name="month" th:value="${month}" required></label>
+            <button>Generate roster</button>
+        </form>
+    </div>
+
+    <aside class="notice" th:if="${demo and demoLeave != null}">
+        <div><strong>Demo · Juniper Home</strong>
+            <p>8 Dec 2026 · Asha Rao’s leave is <span th:text="${#strings.toLowerCase(demoLeave.status)}"></span>.</p></div>
+        <div class="inline">
+            <a th:href="@{/(month=${month},day='2026-12-08',view='brand',id=1)}">Open Juniper Home</a>
+            <form method="post" th:action="@{/absence}" th:if="${generated}">
+                <input type="hidden" name="employee" value="1">
+                <input type="hidden" name="day" value="2026-12-08">
+                <input type="hidden" name="kind" value="LEAVE">
+                <input type="hidden" name="demo" value="true">
+                <button name="status" th:value="${demoLeave.status == 'PENDING' ? 'APPROVED' : 'PENDING'}"
+                        th:text="${demoLeave.status == 'PENDING' ? 'Approve leave' : 'Set leave to pending'}"></button>
+            </form>
+        </div>
+    </aside>
+
+    <nav class="tabs" aria-label="Roster views">
+        <a th:each="scope : ${ {'company', 'pod', 'brand', 'process', 'employee'} }"
+           th:aria-current="${view == scope ? 'page' : null}"
+           th:href="@{/(month=${month},day=${date},view=${scope})}"
+           th:text="${#strings.capitalize(scope)}"></a>
+    </nav>
+    <form th:if="${!choices.isEmpty()}" method="get" th:action="@{/}" class="inline selector">
+        <input type="hidden" name="month" th:value="${month}">
+        <input type="hidden" name="day" th:value="${date}">
+        <input type="hidden" name="view" th:value="${view}">
+        <label><span th:text="${#strings.capitalize(view)}"></span>
+            <select name="id"><option th:each="choice : ${choices}" th:value="${choice.id}"
+              th:text="${choice.name}" th:selected="${choice.id == entity}"></option></select>
+        </label>
+        <button class="secondary">Show</button>
+    </form>
+
+    <section th:if="${!generated}" class="panel empty">
+        <h2>Generate a roster to see coverage</h2>
+        <p>Choose a month above. The sample leave scenario is in December 2026.</p>
+    </section>
+
+    <div th:if="${generated}">
+        <section class="panel">
+            <h2>Month at a glance</h2>
+            <p>Choose a date for staffing details. Counts show processes with coverage or assignment issues.</p>
+            <div class="calendar">
+                <a th:each="item : ${calendar}" class="date"
+                   th:classappend="${item.date == date ? ' selected' : ''}"
+                   th:aria-current="${item.date == date ? 'date' : null}"
+                   th:href="@{/(month=${month},view=${view},id=${entity},day=${item.date},issues=${issues})}">
+                    <span th:text="${#temporals.format(item.date,'EEE d')}"></span>
+                    <small th:classappend="${item.issues > 0 ? ' warning' : ''}"
+                           th:text="${item.issues > 0 ? item.issues + ' issues' : (item.open == 0 ? 'Closed' : 'Clear')}"></small>
+                    <small th:if="${!item.holiday.isEmpty()}" th:text="${item.holiday}"></small>
+                </a>
+            </div>
+        </section>
+
+        <section class="panel" th:if="${view == 'employee'}">
+            <h2 th:text="${people[0].name + ' · monthly schedule'}"></h2>
+            <p th:text="${people[0].podName + ' pod · lead ' + people[0].leadName}"></p>
+            <div class="scroll"><table>
+                <thead><tr><th>Date</th><th>Status</th><th>Assignments</th></tr></thead>
+                <tbody><tr th:each="entry : ${employeeDays}">
+                    <td th:text="${#temporals.format(entry.date,'EEE d MMM')}"></td><td th:text="${entry.status}"></td>
+                    <td><div th:each="duty : ${entry.duties}" th:text="${duty}"></div></td>
+                </tr></tbody>
+            </table></div>
+        </section>
+
+        <section class="panel" th:if="${view == 'pod' or view == 'company'}">
+            <h2>Employee schedules · <span th:text="${#temporals.format(date,'d MMM')}"></span></h2>
+            <div class="people"><a th:each="person : ${people}"
+                 th:href="@{/(month=${month},view='employee',id=${person.id},day=${date})}">
+                 <strong th:text="${person.name}"></strong><small th:text="${person.podName + ' · ' + employeeStatuses[person.id]}"></small></a></div>
+        </section>
+
+        <section class="panel">
+            <div class="section-heading">
+                <div><h2>Coverage · <span th:text="${#temporals.format(date,'EEE d MMM yyyy')}"></span></h2>
+                    <p th:if="${!day.holiday.isEmpty()}" th:text="${day.holiday}"></p></div>
+                <a th:href="@{/(month=${month},day=${date},view=${view},id=${entity},issues=${!issues})}"
+                   th:text="${issues ? 'Show all coverage' : 'Show issues only'}"></a>
+            </div>
+            <p th:if="${coverage.isEmpty()}">No matching coverage rows for this date.</p>
+            <div class="scroll" th:unless="${coverage.isEmpty()}"><table>
+                <thead><tr><th>Brand / Process</th><th>Coverage</th><th>Scheduled employees</th><th>Review and edit</th></tr></thead>
+                <tbody><tr th:each="row : ${coverage}">
+                    <td><strong th:text="${row.work.brand}"></strong><br><span th:text="${row.work.process}"></span>
+                        <small th:text="${row.work.starts + '–' + row.work.ends}"></small></td>
+                    <td><span class="status" th:classappend="${row.hasIssue() ? ' warning' : ''}"
+                          th:text="${row.status()}"></span>
+                        <small th:text="${row.staffed() + ' / ' + row.required + ' required'}"></small></td>
+                    <td><div th:each="shift : ${row.shifts}">
+                        <span th:text="${shift.name + (shift.manual ? ' · manual' : '')}"></span>
+                        <small th:if="${shift.preferredOff}">Scheduled on preferred day off</small>
+                        <small class="warning" th:if="${!shift.reason.isEmpty()}" th:text="${'Conflict · ' + shift.reason}"></small>
+                    </div><span th:if="${row.shifts.isEmpty()}">—</span></td>
+                    <td><details><summary th:text="${row.hasIssue() ? 'See reasons and edit' : 'View staff and edit'}"></summary>
+                        <p th:if="${row.candidates.isEmpty()}">No employees allocated.</p>
+                        <div class="candidate" th:each="candidate : ${row.candidates}">
+                            <div><strong th:text="${candidate.name}"></strong>
+                               <small th:text="${candidate.detail}"></small></div>
+                            <form class="inline" method="post" th:action="@{/shift}">
+                                <input type="hidden" name="day" th:value="${date}">
+                                <input type="hidden" name="view" th:value="${view}">
+                                <input type="hidden" name="id" th:value="${entity}">
+                                <input type="hidden" name="workstream" th:value="${row.work.id}">
+                                <input type="hidden" name="employee" th:value="${candidate.id}">
+                                <button class="small" name="action" value="ASSIGN"
+                                        th:if="${candidate.detail != 'Scheduled' and row.required > 0}">Assign</button>
+                                <button class="small secondary" name="action" value="EXCLUDE"
+                                        th:if="${candidate.detail == 'Scheduled'}">Exclude</button>
+                                <button class="small secondary" name="action" value="RESET">Reset</button>
+                            </form>
+                        </div>
+                        <form class="candidate" method="post" th:action="@{/shift}" th:each="shift : ${row.shifts}"
+                              th:if="${#strings.contains(shift.reason, 'No resource allocation')}">
+                            <input type="hidden" name="day" th:value="${date}">
+                            <input type="hidden" name="view" th:value="${view}">
+                            <input type="hidden" name="id" th:value="${entity}">
+                            <input type="hidden" name="workstream" th:value="${row.work.id}">
+                            <input type="hidden" name="employee" th:value="${shift.employeeId}">
+                            <span th:text="${shift.name}"></span>
+                            <button class="small secondary" name="action" value="RESET">Reset</button>
+                        </form>
+                    </details></td>
+                </tr></tbody>
+            </table></div>
+        </section>
+    </div>
+</main>
+</body>
+</html>

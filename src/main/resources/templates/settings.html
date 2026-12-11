@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Settings · Datastraw</title>
+    <link rel="stylesheet" th:href="@{/styles.css}">
+</head>
+<body>
+<header class="top"><div class="shell">
+    <a class="wordmark" th:href="@{/}">Datastraw <span>Operations</span></a>
+    <nav aria-label="Main"><a th:href="@{/(month=${month})}">Roster</a>
+        <a aria-current="page" th:href="@{/settings(month=${month})}">Settings</a></nav>
+</div></header>
+<main class="shell">
+    <h1>Roster settings</h1>
+    <p>Changes are reflected when you reopen a generated roster.</p>
+    <nav class="settings-nav" aria-label="Settings sections">
+        <a href="#allocations">Allocations</a><a href="#rules">Client rules</a>
+        <a href="#availability">Weekly availability</a><a href="#absences">Absences</a><a href="#holidays">Holidays</a>
+    </nav>
+
+    <section id="allocations" class="panel">
+        <h2>Resource allocations</h2>
+        <p>Primary staff are assigned automatically. Managers can schedule backups for a specific date.</p>
+        <form class="inline settings-form" method="post" th:action="@{/allocation}">
+            <input type="hidden" name="month" th:value="${month}">
+            <label>Brand / process <select name="workstream"><option th:each="w : ${plan.work}"
+                th:value="${w.id}" th:text="${workNames[w.id]}"></option></select></label>
+            <label>Employee <select name="employee"><option th:each="e : ${plan.employees}"
+                th:value="${e.id}" th:text="${e.name}"></option></select></label>
+            <label>Role <select name="role"><option value="PRIMARY">Primary</option><option value="BACKUP">Backup</option>
+                <option value="REMOVE">Remove allocation</option></select></label>
+            <button>Apply allocation</button>
+        </form>
+        <details><summary>Existing allocations</summary><div class="scroll settings-list"><table>
+            <thead><tr><th>Brand / process</th><th>Employee</th><th>Role</th></tr></thead>
+            <tbody><tr th:each="a : ${plan.allocations}"><td th:text="${workNames[a.workstreamId]}"></td>
+                <td th:text="${employeeNames[a.employeeId]}"></td><td th:text="${a.role}"></td></tr></tbody>
+        </table></div></details>
+    </section>
+
+    <section id="rules" class="panel">
+        <h2>Client operating rules</h2>
+        <p>A Saturday minimum overrides the standard minimum on open Saturdays.</p>
+        <details th:each="w : ${plan.work}" class="settings-form">
+            <summary th:text="${workNames[w.id]}"></summary>
+            <form method="post" th:action="@{/rule}" class="inline settings-form">
+                <input type="hidden" name="month" th:value="${month}">
+                <input type="hidden" name="workstream" th:value="${w.id}">
+                <label>Operating days <select name="operatingRule">
+                    <option value="DAILY" th:selected="${w.operatingRule == 'DAILY'}">Every day</option>
+                    <option value="NO_HOLIDAYS" th:selected="${w.operatingRule == 'NO_HOLIDAYS'}">Every day except holidays</option>
+                    <option value="NO_SUNDAY_HOLIDAY" th:selected="${w.operatingRule == 'NO_SUNDAY_HOLIDAY'}">Closed Sundays and holidays</option>
+                </select></label>
+                <label>Start <input type="time" name="starts" th:value="${w.starts}" required></label>
+                <label>End <input type="time" name="ends" th:value="${w.ends}" required></label>
+                <label>Minimum <input type="number" name="minimum" min="1" max="30" th:value="${w.minimumStaff}" required></label>
+                <label>Saturday minimum <input type="number" name="saturdayMinimum" min="1" max="30" th:value="${w.saturdayMinimum}"></label>
+                <button>Save rule</button>
+            </form>
+        </details>
+    </section>
+
+    <section id="availability" class="panel">
+        <h2>Weekly availability</h2>
+        <p>Fixed days off block shifts. A preferred day off can be used for coverage.</p>
+        <details th:each="e : ${plan.employees}" class="settings-form">
+            <summary th:text="${e.name + ' · ' + e.podName}"></summary>
+            <form class="inline settings-form" method="post" th:action="@{/availability}">
+                <input type="hidden" name="month" th:value="${month}">
+                <input type="hidden" name="employee" th:value="${e.id}">
+                <label>Weekly off <select name="weeklyOff">
+                    <option th:each="n : ${#numbers.sequence(1,7)}" th:value="${n}" th:selected="${n == e.weeklyOff}"
+                            th:text="${ {'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'}[n - 1] }"></option>
+                </select></label>
+                <label>Type <select name="offType"><option value="FIXED" th:selected="${e.offType == 'FIXED'}">Fixed</option>
+                    <option value="PREFERRED" th:selected="${e.offType == 'PREFERRED'}">Preferred</option></select></label>
+                <label>Public holidays off <input type="checkbox" name="holidayOff" value="true" th:checked="${e.holidayOff}"></label>
+                <button>Save availability</button>
+            </form>
+        </details>
+    </section>
+
+    <section id="absences" class="panel">
+        <h2>Absences</h2>
+        <p>One entry per employee per date. Pending entries leave availability unchanged.</p>
+        <form class="inline settings-form" method="post" th:action="@{/absence}">
+            <label>Employee <select name="employee"><option th:each="e : ${plan.employees}"
+                th:value="${e.id}" th:text="${e.name}"></option></select></label>
+            <label>Date <input type="date" name="day" th:value="${month.atDay(1)}" required></label>
+            <label>Type <select name="kind"><option value="LEAVE">Planned leave</option><option value="COMP_OFF">Comp-off</option>
+                <option value="UNAVAILABLE">Unavailable</option></select></label>
+            <label>Status <select name="status"><option value="PENDING">Pending</option><option value="APPROVED">Approved</option>
+                <option value="REMOVE">Remove entry</option></select></label>
+            <button>Apply absence</button>
+        </form>
+        <div class="scroll"><table>
+            <thead><tr><th>Date</th><th>Employee</th><th>Type</th><th>Status</th></tr></thead>
+            <tbody><tr th:each="a : ${plan.absences}"><td th:text="${a.workDay}"></td>
+                <td th:text="${employeeNames[a.employeeId]}"></td><td th:text="${a.kind}"></td><td th:text="${a.status}"></td></tr></tbody>
+        </table></div>
+    </section>
+
+    <section id="holidays" class="panel">
+        <h2>Public holidays</h2>
+        <form class="inline settings-form" method="post" th:action="@{/holiday}">
+            <input type="hidden" name="month" th:value="${month}">
+            <label>Date <input type="date" name="day" required></label>
+            <label>Name <input name="name" maxlength="100"></label>
+            <button name="action" value="SAVE">Save holiday</button>
+            <button name="action" value="REMOVE" class="secondary">Remove date</button>
+        </form>
+        <ul><li th:each="h : ${plan.holidays}" th:text="${h.workDay + ' · ' + h.name}"></li></ul>
+    </section>
+</main>
+</body>
+</html>
